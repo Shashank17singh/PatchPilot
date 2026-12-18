@@ -4,9 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from conftest import FakeVerifier, ScriptedLLM, ScriptedUI, final_reply, line_number_of, tool_reply
-from patchpilot.agent import CodingAgent
-from patchpilot.config import Settings
+from conftest import FakeVerifier, agent_for, ScriptedLLM, ScriptedUI, final_reply, line_number_of, tool_reply
 from patchpilot.errors import LLMError, RejectedRequestError
 from patchpilot.llm import LLMReply, ToolCall
 from patchpilot.verifier import VerificationResult
@@ -15,23 +13,6 @@ from patchpilot.workspace import Workspace
 FAILING = VerificationResult(True, "1 test failed", tests_passed=False)
 PASSING = VerificationResult(True, "all tests passed", tests_passed=True)
 NO_VERDICT = VerificationResult(True, "program output")
-
-
-def agent_for(
-    workspace: Workspace,
-    llm: ScriptedLLM,
-    ui: ScriptedUI,
-    verifier: FakeVerifier,
-    *,
-    auto_approve: bool = True,
-) -> CodingAgent:
-    return CodingAgent(
-        workspace=workspace,
-        llm=llm,
-        verifier=verifier,
-        ui=ui,
-        settings=Settings(api_key="k", max_attempts=2, max_steps=4, auto_approve=auto_approve),
-    )
 
 
 def edit(project: Path, replacement: str = "return a * b;") -> LLMReply:
@@ -190,24 +171,23 @@ class TestAutomatedVerification:
 
 
 class TestProviderDetails:
+    def _assistant_turn(self, workspace: Workspace, llm: ScriptedLLM):
+        verifier = FakeVerifier([VerificationResult(True, "output")])
+
+        agent_for(workspace, llm, ScriptedUI(["y"]), verifier).solve("bug")
+
+        return next(m for m in llm.conversations[-1] if m["role"] == "assistant")
+
     def test_gemini_thought_signatures_are_sent_back_unchanged(self, workspace: Workspace) -> None:
         signature = {"google": {"thought_signature": "opaque=="}}
         call = ToolCall("call_1", "search_files", '{"keyword": "x"}', extra_content=signature)
         llm = ScriptedLLM([LLMReply("", (call,), 5), final_reply()])
-        verifier = FakeVerifier([VerificationResult(True, "output")])
-
-        agent_for(workspace, llm, ScriptedUI(["y"]), verifier).solve("bug")
-
-        assistant = next(m for m in llm.conversations[-1] if m["role"] == "assistant")
+        assistant = self._assistant_turn(workspace, llm)
         assert assistant["tool_calls"][0]["extra_content"] == signature
 
     def test_tool_calls_without_extra_data_stay_plain(self, workspace: Workspace) -> None:
         llm = ScriptedLLM([tool_reply("search_files", keyword="x"), final_reply()])
-        verifier = FakeVerifier([VerificationResult(True, "output")])
-
-        agent_for(workspace, llm, ScriptedUI(["y"]), verifier).solve("bug")
-
-        assistant = next(m for m in llm.conversations[-1] if m["role"] == "assistant")
+        assistant = self._assistant_turn(workspace, llm)
         assert "extra_content" not in assistant["tool_calls"][0]
 
     def test_openrouter_reasoning_details_are_replayed(self, workspace: Workspace) -> None:
@@ -215,11 +195,7 @@ class TestProviderDetails:
         call = ToolCall("call_1", "search_files", '{"keyword": "x"}')
         reply = LLMReply("", (call,), 5, {"reasoning_details": details})
         llm = ScriptedLLM([reply, final_reply()])
-        verifier = FakeVerifier([VerificationResult(True, "output")])
-
-        agent_for(workspace, llm, ScriptedUI(["y"]), verifier).solve("bug")
-
-        assistant = next(m for m in llm.conversations[-1] if m["role"] == "assistant")
+        assistant = self._assistant_turn(workspace, llm)
         assert assistant["reasoning_details"] == details
 
     def test_a_permanently_rejected_request_stops_quickly(
