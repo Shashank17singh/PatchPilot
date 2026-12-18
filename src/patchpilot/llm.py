@@ -68,7 +68,7 @@ def _complete(
     model: str,
     messages: list[Message],
     tools: list[ToolSchema],
-):
+) -> groq.types.chat.ChatCompletion | openai.types.chat.ChatCompletion:
     return client.chat.completions.create(
         model=model,
         messages=messages,  # type: ignore[arg-type]

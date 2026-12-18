@@ -221,9 +221,7 @@ class ToolKit:
 
         return self._edit_range(full, path, start_line, end_line, "")
 
-    def _edit_range(
-        self, full: Path, path: str, start_line: int, end_line: int, text: str
-    ) -> str:
+    def _edit_range(self, full: Path, path: str, start_line: int, end_line: int, text: str) -> str:
         try:
             lines = self._workspace.read_lines(full)
         except WorkspaceError as exc:
@@ -237,7 +235,8 @@ class ToolKit:
         updated = _splice(lines, start - 1, end, text)
         message = (
             f"Lines {start}-{end} of {path} replaced."
-            if text else f"Deleted lines {start}-{end} of {path}."
+            if text
+            else f"Deleted lines {start}-{end} of {path}."
         )
         return self._apply(full, lines, updated, message + _SHIFT_WARNING)
 
