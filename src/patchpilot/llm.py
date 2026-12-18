@@ -63,7 +63,12 @@ class LLMClient(Protocol):
         """
 
 
-def _complete(client: groq.Groq | openai.OpenAI, model: str, messages: list[Message], tools: list[ToolSchema]):
+def _complete(
+    client: groq.Groq | openai.OpenAI,
+    model: str,
+    messages: list[Message],
+    tools: list[ToolSchema],
+):
     return client.chat.completions.create(
         model=model,
         messages=messages,  # type: ignore[arg-type]

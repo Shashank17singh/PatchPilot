@@ -4,7 +4,15 @@ from pathlib import Path
 
 import pytest
 
-from conftest import FakeVerifier, agent_for, ScriptedLLM, ScriptedUI, final_reply, line_number_of, tool_reply
+from conftest import (
+    FakeVerifier,
+    ScriptedLLM,
+    ScriptedUI,
+    agent_for,
+    final_reply,
+    line_number_of,
+    tool_reply,
+)
 from patchpilot.errors import LLMError, RejectedRequestError
 from patchpilot.llm import LLMReply, ToolCall
 from patchpilot.verifier import VerificationResult
