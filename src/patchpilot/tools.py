@@ -186,20 +186,7 @@ class ToolKit:
         if not new_text.strip():
             return "new_text is empty. Use delete_lines to remove lines."
 
-        try:
-            lines = self._workspace.read_lines(full)
-        except WorkspaceError as exc:
-            return str(exc)
-
-        span = _parse_range(path, start_line, end_line, len(lines))
-        if isinstance(span, str):
-            return span
-        start, end = span
-
-        updated = _splice(lines, start - 1, end, new_text)
-        return self._apply(
-            full, lines, updated, f"Lines {start}-{end} of {path} replaced.{_SHIFT_WARNING}"
-        )
+        return self._edit_range(full, path, start_line, end_line, new_text)
 
     def insert_lines(self, path: str, after_line: int, new_text: str) -> str:
         """Insert ``new_text`` after line ``after_line`` of ``path`` (0 inserts at the top)."""
@@ -232,6 +219,9 @@ class ToolKit:
         if full is None:
             return _NOT_FOUND.format(path=path)
 
+        return self._edit_range(full, path, start_line, end_line, "")
+
+    def _edit_range(self, full: Path, path: str, start_line: int, end_line: int, text: str) -> str:
         try:
             lines = self._workspace.read_lines(full)
         except WorkspaceError as exc:
@@ -242,10 +232,13 @@ class ToolKit:
             return span
         start, end = span
 
-        updated = _splice(lines, start - 1, end, "")
-        return self._apply(
-            full, lines, updated, f"Deleted lines {start}-{end} of {path}.{_SHIFT_WARNING}"
+        updated = _splice(lines, start - 1, end, text)
+        message = (
+            f"Lines {start}-{end} of {path} replaced."
+            if text
+            else f"Deleted lines {start}-{end} of {path}."
         )
+        return self._apply(full, lines, updated, message + _SHIFT_WARNING)
 
     # ------------------------------------------------------------------
     # Writing

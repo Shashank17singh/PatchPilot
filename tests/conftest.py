@@ -9,6 +9,7 @@ from pathlib import Path
 
 import pytest
 
+from patchpilot.agent import CodingAgent
 from patchpilot.config import Settings
 from patchpilot.llm import LLMReply, Message, ToolCall, ToolSchema
 from patchpilot.verifier import VerificationResult
@@ -122,3 +123,20 @@ def line_number_of(path: Path, needle: str) -> int:
         if needle in line:
             return number
     raise AssertionError(f"{needle!r} not found in {path}")
+
+
+def agent_for(
+    workspace: Workspace,
+    llm: ScriptedLLM,
+    ui: ScriptedUI,
+    verifier: FakeVerifier,
+    *,
+    auto_approve: bool = True,
+) -> CodingAgent:
+    return CodingAgent(
+        workspace=workspace,
+        llm=llm,
+        verifier=verifier,
+        ui=ui,
+        settings=Settings(api_key="k", max_attempts=2, max_steps=4, auto_approve=auto_approve),
+    )
