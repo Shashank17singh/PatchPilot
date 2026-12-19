@@ -63,6 +63,19 @@ class LLMClient(Protocol):
         """
 
 
+def _complete(
+    client: groq.Groq | openai.OpenAI,
+    model: str,
+    messages: list[Message],
+    tools: list[ToolSchema],
+) -> groq.types.chat.ChatCompletion | openai.types.chat.ChatCompletion:
+    return client.chat.completions.create(
+        model=model,
+        messages=messages,  # type: ignore[arg-type]
+        tools=tools,  # type: ignore[arg-type]
+    )
+
+
 class GroqClient:
     """:class:`LLMClient` implementation backed by the Groq chat completions API."""
 
@@ -73,11 +86,7 @@ class GroqClient:
 
     def complete(self, messages: list[Message], tools: list[ToolSchema]) -> LLMReply:
         try:
-            response = self._client.chat.completions.create(
-                model=self._model,
-                messages=messages,  # type: ignore[arg-type]
-                tools=tools,  # type: ignore[arg-type]
-            )
+            response = _complete(self._client, self._model, messages, tools)
         except groq.BadRequestError as exc:
             # gpt-oss occasionally produces an invalid tool call, which Groq rejects with a 400.
             raise RejectedRequestError(str(exc)) from exc
@@ -101,11 +110,7 @@ class OpenAICompatibleClient:
 
     def complete(self, messages: list[Message], tools: list[ToolSchema]) -> LLMReply:
         try:
-            response = self._client.chat.completions.create(
-                model=self._model,
-                messages=messages,  # type: ignore[arg-type]
-                tools=tools,  # type: ignore[arg-type]
-            )
+            response = _complete(self._client, self._model, messages, tools)
         except openai.BadRequestError as exc:
             raise RejectedRequestError(str(exc)) from exc
         except openai.AuthenticationError as exc:
