@@ -2,6 +2,12 @@
 
 A command-line AI agent that fixes C++ bugs from a plain-English description and checks each fix with your own build and tests.
 
+## Verified scope and validation
+
+- **Functional / data scope:** The [benchmark cases](benchmarks/cases/) contain **10 seeded C++ bug scenarios**, each with a hidden verification test. The benchmark harness reports pass outcomes, calls, tokens and duration.
+- **Automated validation:** 276 pytest tests passed in the Python 3.11 matrix job; the other matrix test jobs also succeeded ([GitHub Actions run, 2026-12-18](https://github.com/Shashank17singh/PatchPilot/actions/runs/50379975045), commit `3e2b411`). No measured statement or branch coverage percentage was verified.
+- **Measurement limits:** The case count measures benchmark scope, not model repair success. No committed completed per-model benchmark run was found; no success-rate claim is made.
+
 ## Overview
 
 PatchPilot repairs small bugs in C and C++ projects. You describe the problem in ordinary language, and an LLM searches the code, reads it and proposes edits through a small set of tools. Each edit appears as a diff and waits for your approval. PatchPilot then builds the project with g++, Make or CMake and runs your tests, and any failure goes back to the model for the next attempt. If no attempt succeeds, every file is restored exactly as it was.
