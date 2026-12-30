@@ -4,10 +4,10 @@
 
 **A command-line AI agent that repairs C and C++ bugs from plain-English descriptions and verifies every fix with your own build and tests**
 
-![Python](https://img.shields.io/badge/Python-Coding%20Agent-3776AB?style=for-the-badge&logo=python&logoColor=white)
-![C++](https://img.shields.io/badge/C%2B%2B-g%2B%2B%20%2F%20CMake-00599C?style=for-the-badge&logo=cplusplus&logoColor=white)
-![Ollama](https://img.shields.io/badge/Ollama-Multi--Provider-000000?style=for-the-badge&logo=ollama&logoColor=white)
-![Streamlit](https://img.shields.io/badge/Streamlit-Web%20Demo-FF4B4B?style=for-the-badge&logo=streamlit&logoColor=white)
+![Python](https://img.shields.io/badge/Python-3776AB?style=for-the-badge&logo=python&logoColor=white)
+![C++](https://img.shields.io/badge/C%2B%2B-00599C?style=for-the-badge&logo=cplusplus&logoColor=white)
+![Ollama](https://img.shields.io/badge/Ollama-000000?style=for-the-badge&logo=ollama&logoColor=white)
+![Streamlit](https://img.shields.io/badge/Streamlit-FF4B4B?style=for-the-badge&logo=streamlit&logoColor=white)
 
 </div>
 
