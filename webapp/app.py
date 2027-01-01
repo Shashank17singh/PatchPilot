@@ -88,6 +88,8 @@ st.html("""
 <style>
 [data-testid="stMainBlockContainer"] { padding-top: 3.75rem; }
 [data-testid="stMainBlockContainer"] h1 { padding-top: 0.5rem; }
+[data-testid="stMainBlockContainer"],
+[data-testid="stSidebarUserContent"] { padding-bottom: 1rem; }
 [data-testid="stSidebarHeader"] {
     position: absolute;
     right: 0;
