@@ -1,0 +1,48 @@
+name: Streamlit Active
+
+on:
+  schedule:
+    # Every 6 hours. Community Cloud can put an app to sleep after about 12 idle hours.
+    - cron: '53 */6 * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  keep-active:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Wake the app if it is asleep
+        id: wake
+        continue-on-error: true
+        uses: gpenessot/streamlit-keep-alive@1640101c229364726a5f3adf78ad095c53ef2283
+        with:
+          timeout: '150'
+          app-urls: |
+            https://patchpilots.streamlit.app/
+
+      - name: Pause before retrying failed wake
+        if: steps.wake.outcome == 'failure'
+        run: sleep 20
+
+      - name: Retry waking the app
+        if: steps.wake.outcome == 'failure'
+        uses: gpenessot/streamlit-keep-alive@1640101c229364726a5f3adf78ad095c53ef2283
+        with:
+          timeout: '180'
+          app-urls: |
+            https://patchpilots.streamlit.app/
+
+  maintain-schedule:
+    needs: keep-active
+    if: always() && github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions:
+      actions: write
+    steps:
+      - name: Keep this schedule enabled
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api --method PUT "repos/${{ github.repository }}/actions/workflows/streamlit_active.yaml/enable"
