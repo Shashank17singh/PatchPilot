@@ -84,7 +84,9 @@ with st.sidebar:
     else:
         st.warning("No sandbox on this server: code is edited but never compiled or run.")
 
-files = collect_files(st.radio("Code", SOURCES, horizontal=True))
+st.html("<style>.st-key-source textarea { font-family: ui-monospace, Consolas, monospace; }</style>")
+with st.container(key="source"):
+    files = collect_files(st.radio("Code", SOURCES, horizontal=True))
 bug = st.text_area("What is wrong?", DEMO_BUG)
 expected = st.text_area(
     "Expected program output (optional)",
