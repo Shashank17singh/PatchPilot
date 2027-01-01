@@ -28,7 +28,7 @@
 
 PatchPilot repairs small bugs in C and C++ projects. You describe the problem in ordinary language, and an LLM searches the code, reads it and proposes edits through a small set of tools. Each edit appears as a diff and waits for your approval. PatchPilot then builds the project with g++, Make or CMake and runs your tests, and any failure goes back to the model for the next attempt. If no attempt succeeds, every file is restored exactly as it was.
 
-It works with Groq, OpenRouter, Gemini and local models through Ollama. Ten seeded bugs make up a benchmark for comparing models, and a confirmed fix can be exported as a patch or committed to git.
+The CLI works with Groq, OpenRouter, Gemini, Cheaper Inference, FreeAI and local models through Ollama. Ten seeded bugs make up a benchmark for comparing models, and a confirmed fix can be exported as a patch or committed to git.
 
 ---
 
@@ -49,7 +49,7 @@ graph TD
     end
 
     subgraph "LLM Providers"
-    C <--> G[Groq / OpenRouter / Gemini / Ollama]
+    C <--> G[Groq / OpenRouter / Gemini / Cheaper Inference / FreeAI / Ollama]
     end
 
     subgraph "Verification"
@@ -87,7 +87,7 @@ graph TD
 | **Pluggable Verification** | Detects CMake and Make projects and falls back to plain g++. With `--test-cmd`, CTest or `make test`, the test result decides whether a fix worked and you are not asked.                                   |
 | **Baseline Check**         | Tests run once before any edit. Tests that already pass cannot prove a fix, so PatchPilot warns you and asks. Failing tests give the model its starting point. |
 | **Automatic Rollback**     | Failed, interrupted or crashed runs restore every file byte for byte.                                                                                                            |
-| **Four LLM Providers**     | Groq, OpenRouter, Gemini and Ollama behind one `LLMClient` protocol, including the Gemini thought signatures that its tool calling requires.                                     |
+| **LLM Providers**          | Six CLI providers share one `LLMClient` protocol, including the Gemini thought signatures that its tool calling requires. |
 | **Benchmark Suite**        | Ten seeded bugs, each judged by a hidden test the model cannot see or edit. Reports success rate, tokens, calls and time for each model.                                              |
 | **Git Integration**        | `--patch-file` writes a patch that `git apply` accepts. `--commit` commits only the fixed files and refuses if they held uncommitted work of yours.                              |
 | **Web Demo**               | A Streamlit page where visitors use their own API key. Code runs only inside a Bubblewrap sandbox. Without a working sandbox, the demo proposes a diff and runs nothing.                          |
@@ -99,7 +99,7 @@ graph TD
 | Component            | Technologies                                                   |
 | :------------------- | :------------------------------------------------------------- |
 | **Language**         | Python 3.10+, targeting C and C++ projects                     |
-| **LLM Inference**    | `groq`, `openai` (for OpenRouter, Gemini and Ollama)           |
+| **LLM Inference**    | `groq` and `openai` (for the other providers)                  |
 | **Default Model**    | `openai/gpt-oss-120b` on Groq                                  |
 | **Build and Test**   | `g++`, `make`, `cmake`, `ctest`, any shell command             |
 | **Version Control**  | `git`, unified diffs with `difflib`                            |
@@ -228,6 +228,8 @@ patchpilot my_project --build none --test-cmd "make check"
 ```bash
 patchpilot my_project --provider gemini
 patchpilot my_project --provider openrouter --model openai/gpt-oss-120b
+patchpilot my_project --provider cheaper-inference --model gpt-4.1-mini
+patchpilot my_project --provider freeai --model auto/coding:free
 patchpilot my_project --provider ollama --model gpt-oss:20b    # local, needs no key
 ```
 
@@ -289,10 +291,12 @@ Settings come from environment variables, or from a `.env` file in the current d
 
 | Variable                     | Default                     | Purpose                                                      |
 | ---------------------------- | --------------------------- | ------------------------------------------------------------ |
-| `PATCHPILOT_PROVIDER`        | `groq`                      | `groq`, `openrouter`, `gemini` or `ollama`                   |
+| `PATCHPILOT_PROVIDER`        | `groq`                      | `groq`, `openrouter`, `gemini`, `cheaper-inference`, `freeai` or `ollama` |
 | `GROQ_API_KEY`               | none                        | Key for Groq                                                 |
 | `OPENROUTER_API_KEY`         | none                        | Key for OpenRouter                                           |
 | `GEMINI_API_KEY`             | none                        | Key for Gemini                                               |
+| `CHEAPER_INFERENCE_API_KEY`  | none                        | Key for Cheaper Inference (paid requests)                     |
+| `FREEAI_API_KEY`             | none                        | Key for FreeAI                                               |
 | `OLLAMA_BASE_URL`            | `http://localhost:11434/v1` | Address of your Ollama server                                |
 | `PATCHPILOT_MODEL`           | the provider's default      | Model identifier                                             |
 | `PATCHPILOT_MAX_ATTEMPTS`    | `3`                         | Fix attempts before giving up and rolling back               |
@@ -302,6 +306,10 @@ Settings come from environment variables, or from a `.env` file in the current d
 | `PATCHPILOT_LOG_LEVEL`       | `WARNING`                   | Diagnostic logging on stderr (`DEBUG`, `INFO`, ...)          |
 
 Default models are `openai/gpt-oss-120b` on Groq and OpenRouter, `gemini-3.8-flash` on Gemini and `gpt-oss:20b` on Ollama.
+
+The CLI and benchmark also support two hosted presets. Cheaper Inference defaults to `gpt-4.1-mini` and requests model lock for the selected model. FreeAI defaults to `auto/coding:free`, which can select different models across calls. Choose a model with function calling if you override either default. Both presets require a dedicated key and fixed endpoint. Unset `OPENAI_CUSTOM_HEADERS` before using them.
+
+These services and their upstream providers can receive source code and tool output. Some [FreeAI providers](https://www.freeai.com/privacy) may use prompts for training. Use only code you can share.
 
 ---
 
