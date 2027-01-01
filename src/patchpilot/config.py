@@ -51,6 +51,13 @@ PROVIDERS: dict[str, Provider] = {
             "gemini-3.8-flash",
             "https://generativelanguage.googleapis.com/v1beta/openai/",
         ),
+        Provider(
+            "cheaper-inference",
+            "CHEAPER_INFERENCE_API_KEY",
+            "gpt-4.1-mini",
+            "https://api.cheaperinference.com/v1",
+        ),
+        Provider("freeai", "FREEAI_API_KEY", "auto/coding:free", "https://www.freeai.com/api/v1"),
         Provider("ollama", None, "gpt-oss:20b", "http://localhost:11434/v1"),
     )
 }
@@ -62,8 +69,8 @@ class Settings:
 
     Environment variables read by :meth:`from_env`:
 
-    - ``PATCHPILOT_PROVIDER``: ``groq`` (default), ``openrouter``, ``gemini`` or ``ollama``.
-    - ``GROQ_API_KEY``, ``OPENROUTER_API_KEY``, ``GEMINI_API_KEY``: key for the chosen provider.
+    - ``PATCHPILOT_PROVIDER``: a name from ``PROVIDERS`` (default: ``groq``).
+    - The chosen provider's ``key_variable``, if it needs one.
     - ``OLLAMA_BASE_URL``: address of the Ollama server.
     - ``PATCHPILOT_MODEL``: model identifier (default: the provider's default model).
     - ``PATCHPILOT_MAX_ATTEMPTS``: fix attempts before giving up and rolling back.

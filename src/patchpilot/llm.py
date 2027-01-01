@@ -2,21 +2,21 @@
 
 The agent depends on the small :class:`LLMClient` protocol rather than on any one SDK,
 so the provider can be swapped (or faked in tests) without touching the agent logic.
-Groq uses its own SDK. OpenRouter, Gemini and Ollama all expose OpenAI-compatible
-endpoints, so one client covers the three of them.
+Groq uses its own SDK. The other providers share the OpenAI-compatible client.
 """
 
 from __future__ import annotations
 
 import logging
+import os
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
 import groq
 import openai
 
-from .config import Settings, get_provider
-from .errors import LLMError, RejectedRequestError
+from .config import Provider, Settings, get_provider
+from .errors import ConfigError, LLMError, RejectedRequestError
 
 logger = logging.getLogger(__name__)
 
@@ -102,23 +102,60 @@ class OpenAICompatibleClient:
     """:class:`LLMClient` for any provider that implements the OpenAI chat completions API."""
 
     def __init__(
-        self, *, api_key: str, base_url: str, model: str, label: str, max_retries: int = 10
+        self,
+        *,
+        api_key: str,
+        base_url: str,
+        model: str,
+        label: str,
+        max_retries: int = 10,
+        fixed_provider: Provider | None = None,
     ) -> None:
-        self._client = openai.OpenAI(api_key=api_key, base_url=base_url, max_retries=max_retries)
+        self._private_errors = fixed_provider is not None
+        if fixed_provider is not None:
+            if base_url.rstrip("/") != (fixed_provider.base_url or "").rstrip("/"):
+                raise ConfigError(f"{label} requires its own endpoint.")
+            if not api_key.strip():
+                raise ConfigError(f"Set {fixed_provider.key_variable} for {label}.")
+            # The SDK otherwise forwards OpenAI account headers to third-party endpoints.
+            if os.getenv("OPENAI_CUSTOM_HEADERS"):
+                raise ConfigError(f"Unset OPENAI_CUSTOM_HEADERS before using {label}.")
+            lock = fixed_provider.name == "cheaper-inference"
+            self._client = openai.OpenAI(
+                api_key=api_key,
+                base_url=base_url,
+                max_retries=max_retries,
+                default_headers={"x-ci-model-lock": "1"} if lock else {},
+                http_client=openai.DefaultHttpxClient(follow_redirects=False, trust_env=False),
+            )
+            self._client.organization = None
+            self._client.project = None
+        else:
+            self._client = openai.OpenAI(
+                api_key=api_key, base_url=base_url, max_retries=max_retries
+            )
         self._model = model
         self._label = label
+
+    def _detail(self, exc: openai.APIError) -> str:
+        # A provider error body may echo source code or a credential into CLI or benchmark logs.
+        if not self._private_errors:
+            return str(exc)
+        if isinstance(exc, openai.APIStatusError):
+            return f"HTTP {exc.status_code}"
+        return "request failed"
 
     def complete(self, messages: list[Message], tools: list[ToolSchema]) -> LLMReply:
         try:
             response = _complete(self._client, self._model, messages, tools)
         except openai.BadRequestError as exc:
-            raise RejectedRequestError(str(exc)) from exc
+            raise RejectedRequestError(self._detail(exc)) from exc
         except openai.AuthenticationError as exc:
             raise LLMError(f"{self._label} rejected the API key (HTTP 401).") from exc
         except openai.APIConnectionError as exc:
-            raise LLMError(f"Could not reach {self._label}: {exc}") from exc
+            raise LLMError(f"Could not reach {self._label}: {self._detail(exc)}") from exc
         except openai.APIError as exc:
-            raise LLMError(f"{self._label} API request failed: {exc}") from exc
+            raise LLMError(f"{self._label} API request failed: {self._detail(exc)}") from exc
 
         return _parse_reply(response, self._label)
 
@@ -136,6 +173,7 @@ def create_client(settings: Settings) -> LLMClient:
         model=settings.model,
         label=provider.name.capitalize(),
         max_retries=_OLLAMA_MAX_RETRIES if is_local else settings.api_max_retries,
+        fixed_provider=provider if provider.name in ("cheaper-inference", "freeai") else None,
     )
 
 

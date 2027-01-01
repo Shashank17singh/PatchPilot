@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable
+from dataclasses import replace
 from typing import Any
 
 import httpx
@@ -11,7 +12,7 @@ import openai
 import pytest
 
 from patchpilot.config import PROVIDERS, Settings
-from patchpilot.errors import LLMError, RejectedRequestError
+from patchpilot.errors import ConfigError, LLMError, RejectedRequestError
 from patchpilot.llm import GroqClient, OpenAICompatibleClient, create_client
 
 MESSAGES: list[dict[str, Any]] = [{"role": "user", "content": "hi"}]
@@ -175,3 +176,88 @@ def test_ollama_does_not_wait_through_many_retries() -> None:
 
     assert isinstance(client, OpenAICompatibleClient)
     assert client._client.max_retries == 1
+
+
+def mock_transport(monkeypatch: pytest.MonkeyPatch, handler: Handler) -> None:
+    def transport(**kwargs: Any) -> httpx.Client:
+        return httpx.Client(transport=httpx.MockTransport(handler), **kwargs)
+
+    monkeypatch.setattr(openai, "DefaultHttpxClient", transport)
+
+
+@pytest.mark.parametrize(
+    ("name", "variable", "url", "model"),
+    [
+        (
+            "cheaper-inference",
+            "CHEAPER_INFERENCE_API_KEY",
+            "https://api.cheaperinference.com/v1",
+            "gpt-4.1-mini",
+        ),
+        ("freeai", "FREEAI_API_KEY", "https://www.freeai.com/api/v1", "auto/coding:free"),
+    ],
+)
+def test_hosted_tool_calls(
+    monkeypatch: pytest.MonkeyPatch, name: str, variable: str, url: str, model: str
+) -> None:
+    env = {p.key_variable: p.name for p in PROVIDERS.values() if p.key_variable}
+    assert Settings.from_env(env).provider == "groq"
+    with pytest.raises(ConfigError, match=variable):
+        Settings.from_env({**env, variable: "  "}, provider=name)
+    settings = Settings.from_env({**env, "PATCHPILOT_PROVIDER": name})
+    assert settings.model == model
+    assert Settings.from_env(env, provider=name, model="custom").model == "custom"
+    with pytest.raises(ConfigError, match="endpoint"):
+        create_client(replace(settings, base_url="https://example.test/v1"))
+    monkeypatch.setenv("OPENAI_CUSTOM_HEADERS", "Authorization: Bearer other")
+    with pytest.raises(ConfigError, match="OPENAI_CUSTOM_HEADERS"):
+        create_client(settings)
+    monkeypatch.delenv("OPENAI_CUSTOM_HEADERS")
+    monkeypatch.setenv("OPENAI_ORG_ID", "other-org")
+    monkeypatch.setenv("OPENAI_PROJECT_ID", "other-project")
+    monkeypatch.setenv("OPENAI_BASE_URL", "https://example.test/v1")
+    monkeypatch.setenv("OPENAI_API_KEY", "other-key")
+    tools = [{"type": "function", "function": {"name": "list_files"}}]
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert str(request.url) == f"{url}/chat/completions"
+        assert request.headers["authorization"] == f"Bearer {name}"
+        assert "openai-organization" not in request.headers
+        assert "openai-project" not in request.headers
+        assert request.headers.get("x-ci-model-lock") == (
+            "1" if name == "cheaper-inference" else None
+        )
+        assert json.loads(request.content) == {"model": model, "messages": MESSAGES, "tools": tools}
+        call = {
+            "id": "call-1",
+            "type": "function",
+            "function": {"name": "list_files", "arguments": "{}"},
+        }
+        message = {"role": "assistant", "content": None, "tool_calls": [call]}
+        return httpx.Response(200, json=completion(message))
+
+    mock_transport(monkeypatch, handler)
+    reply = create_client(settings).complete(MESSAGES, tools)
+    assert reply.tool_calls[0].name == "list_files"
+
+
+@pytest.mark.parametrize("status", [307, 400, 429])
+def test_hosted_errors_keep_the_request_private(
+    monkeypatch: pytest.MonkeyPatch, status: int
+) -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.url.host == "www.freeai.com"
+        return httpx.Response(
+            status,
+            json={"error": {"message": "private prompt"}},
+            headers={"Location": "https://example.test"},
+        )
+
+    monkeypatch.delenv("OPENAI_CUSTOM_HEADERS", raising=False)
+    mock_transport(monkeypatch, handler)
+    client = create_client(Settings(api_key="key", provider="freeai", api_max_retries=0))
+    with pytest.raises(
+        RejectedRequestError if status == 400 else LLMError, match=f"HTTP {status}"
+    ) as error:
+        client.complete(MESSAGES, [])
+    assert "private prompt" not in str(error.value)
