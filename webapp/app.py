@@ -84,7 +84,16 @@ with st.sidebar:
     else:
         st.warning("No sandbox on this server: code is edited but never compiled or run.")
 
-st.html("<style>.st-key-source textarea { font-family: ui-monospace, Consolas, monospace; }</style>")
+st.html("""
+<style>
+[data-testid="stSidebarHeader"] {
+    position: absolute;
+    right: 0;
+    z-index: 1;
+}
+.st-key-source textarea { font-family: ui-monospace, Consolas, monospace; }
+</style>
+""")
 with st.container(key="source"):
     files = collect_files(st.radio("Code", SOURCES, horizontal=True))
 bug = st.text_area("What is wrong?", DEMO_BUG)
